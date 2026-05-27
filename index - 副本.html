@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>六一动感游园地图</title>
+    <style>
+        /* 核心色彩与基础设定：动感、明快、无金属感 */
+        :root {
+            --bg-dots: #f0f4f8;
+            --floor-bar: #dce4e8;
+            --text-main: #334155;
+            --arrow-color: #94a3b8;
+            /* 还原你图中的红蓝绿动感配色 */
+            --color-blue: #c3d2f0;
+            --color-green: #d8eed6;
+            --color-red: #ffcecd;
+            --model-size: 60px; /* 控制你导入的高清素材大小 */
+        }
+
+        body {
+            font-family: 'ZCOOL KuaiLe', 'Comic Sans MS', 'PingFang SC', sans-serif;
+            margin: 0;
+            padding: 10px;
+            /* 还原图中的点阵背景 */
+            background-color: #ffffff;
+            background-image: radial-gradient(var(--bg-dots) 2px, transparent 2px);
+            background-size: 20px 20px;
+            color: var(--text-main);
+            user-select: none;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* 顶部导航 */
+        header {
+            width: 100%;
+            max-width: 900px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 10px 20px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            color: #ef4444;
+            font-size: 22px;
+            margin: 0;
+        }
+
+        .progress-btn {
+            background: #fff;
+            border: 2px dashed #fca5a5;
+            color: #ef4444;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+
+        /* 地图主舞台 */
+        .map-stage {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            aspect-ratio: 16 / 10;
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.02);
+        }
+
+        /* ---------------- 一/二楼分隔系统 ---------------- */
+        .floor-divider {
+            position: absolute;
+            top: 50%;
+            left: 5%;
+            right: 5%;
+            height: 12px;
+            background-color: var(--floor-bar);
+            border-radius: 10px;
+            transform: translateY(-50%);
+            z-index: 1;
+        }
+
+        .stairs-badge {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #fff;
+            border: 2px solid #60a5fa;
+            color: #3b82f6;
+            font-weight: bold;
+            font-size: 14px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .stairs-up { left: 5%; }
+        .stairs-down { right: 5%; }
+
+        /* ---------------- 箭头与连线 ---------------- */
+        svg.path-lines {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .route-line {
+            fill: none;
+            stroke: var(--arrow-color);
+            stroke-width: 4;
+            stroke-dasharray: 8, 8;
+            /* 让虚线流动起来，增加动感 */
+            animation: dashFlow 1s linear infinite; 
+        }
+
+        @keyframes dashFlow {
+            to { stroke-dashoffset: -16; }
+        }
+
+        /* ---------------- 摊位底座与动效 ---------------- */
+        .booth-node {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            background: #fff;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            font-size: 12px;
+            font-weight: bold;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            z-index: 10;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.06);
+            transition: transform 0.1s;
+        }
+
+        .booth-node:active { transform: translate(-50%, -45%); }
+
+        /* 还原图中的边框颜色 */
+        .border-blue { border: 3px solid var(--color-blue); }
+        .border-green { border: 3px solid var(--color-green); }
+        .border-red { border: 3px solid var(--color-red); }
+
+        /* 预留给你的3D模型的悬浮位置 */
+        .model-img {
+            position: absolute;
+            top: -45px; /* 让模型悬浮在圆形底座上方 */
+            width: var(--model-size);
+            height: var(--model-size);
+            object-fit: contain;
+            pointer-events: none;
+            animation: bounceModel 2.5s ease-in-out infinite;
+        }
+
+        @keyframes bounceModel {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        /* 盖章后的状态 */
+        .booth-node.stamped {
+            filter: grayscale(0.8) opacity(0.8);
+            pointer-events: none;
+        }
+        .booth-node.stamped .model-img {
+            animation: none; /* 盖完章停止跳动 */
+        }
+
+        /* 动态印章 */
+        .stamp-overlay {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 60px; height: 60px;
+            transform: translate(-50%, -50%) scale(3);
+            opacity: 0;
+            background: url('stamp.png') center/contain no-repeat;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 20;
+        }
+        .booth-node.stamped .stamp-overlay {
+            transform: translate(-50%, -50%) scale(1) rotate(-15deg);
+            opacity: 1;
+        }
+
+        /* ---------------- 终点区 ---------------- */
+        .end-zone {
+            position: absolute;
+            bottom: 15%; right: 5%;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .end-tag {
+            background: #fff;
+            border: 2px dashed #fca5a5;
+            color: #ef4444;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: bold;
+            box-shadow: 0 4px 8px rgba(254, 202, 202, 0.4);
+        }
+
+        /* ---------------- 弹窗 ---------------- */
+        .modal-bg {
+            display: none; position: fixed; inset: 0;
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(5px);
+            z-index: 1000; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #fff; border: 4px dashed #60a5fa;
+            border-radius: 25px; padding: 30px; text-align: center;
+            box-shadow: 0 10px 25px rgba(96, 165, 250, 0.3);
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.6); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .confirm-btn {
+            background: #ef4444; color: white; border: none;
+            padding: 10px 30px; border-radius: 20px; font-size: 16px;
+            font-weight: bold; margin-top: 15px; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <audio id="audioStamp" src="stamp.mp3" preload="auto"></audio>
+    <audio id="audioSuccess" src="success.mp3" preload="auto"></audio>
+
+    <header>
+        <h1>🎪 动感科技游园</h1>
+        <div class="progress-btn">集章: <span id="stampScore">0</span>/9</div>
+    </header>
+
+    <div class="map-stage">
+        
+        <div class="floor-divider"></div>
+        <div class="stairs-badge stairs-up">⬆ 上二楼</div>
+        <div class="stairs-badge stairs-down">⬇ 下一楼</div>
+
+        <svg class="path-lines">
+            <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 0 L 10 5 L 0 10 Z" fill="#94a3b8" />
+                </marker>
+            </defs>
+            
+            <line x1="20%" y1="75%" x2="10%" y2="50%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="10%" y1="50%" x2="20%" y2="20%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="20%" y1="20%" x2="35%" y2="38%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="35%" y1="38%" x2="45%" y2="15%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="45%" y1="15%" x2="60%" y2="28%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="60%" y1="28%" x2="75%" y2="15%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="75%" y1="15%" x2="85%" y2="35%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="85%" y1="35%" x2="85%" y2="50%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="85%" y1="50%" x2="72%" y2="72%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="72%" y1="72%" x2="45%" y2="85%" class="route-line" marker-end="url(#arrow)"/>
+            <line x1="45%" y1="85%" x2="20%" y2="75%" class="route-line" marker-end="url(#arrow)"/>
+        </svg>
+
+        <div class="booth-node border-green" style="top: 75%; left: 20%;" onclick="askStamp(this, '心劳动护成长')">
+            <img src="booth_1.png" class="model-img" onerror="this.style.display='none'">
+            心劳动<br>护成长
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-red" style="top: 85%; left: 45%;" onclick="askStamp(this, '社区大富翁')">
+            <img src="booth_9.png" class="model-img" style="animation-delay: 0.2s;" onerror="this.style.display='none'">
+            社区大<br>富翁
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-blue" style="top: 72%; left: 72%;" onclick="askStamp(this, '动感小达人')">
+            <img src="booth_8.png" class="model-img" style="animation-delay: 0.4s;" onerror="this.style.display='none'">
+            动感小<br>达人
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-blue" style="top: 20%; left: 20%;" onclick="askStamp(this, '劳动小匠人')">
+            <img src="booth_2.png" class="model-img" style="animation-delay: 0.1s;" onerror="this.style.display='none'">
+            劳动小<br>匠人
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-red" style="top: 38%; left: 35%;" onclick="askStamp(this, '快乐节奏')">
+            <img src="booth_3.png" class="model-img" style="animation-delay: 0.3s;" onerror="this.style.display='none'">
+            快乐<br>节奏
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-green" style="top: 15%; left: 45%;" onclick="askStamp(this, '我想要我得到')">
+            <img src="booth_4.png" class="model-img" style="animation-delay: 0.5s;" onerror="this.style.display='none'">
+            我想要<br>我得到
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-blue" style="top: 28%; left: 60%;" onclick="askStamp(this, '劳动智多星')">
+            <img src="booth_5.png" class="model-img" style="animation-delay: 0.2s;" onerror="this.style.display='none'">
+            劳动<br>智多星
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-red" style="top: 15%; left: 75%;" onclick="askStamp(this, '科技柠乐秀')">
+            <img src="booth_6.png" class="model-img" style="animation-delay: 0.6s;" onerror="this.style.display='none'">
+            科技柠<br>乐秀
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="booth-node border-green" style="top: 35%; left: 85%;" onclick="askStamp(this, '智能饼干')">
+            <img src="booth_7.png" class="model-img" style="animation-delay: 0.1s;" onerror="this.style.display='none'">
+            智能<br>饼干
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="end-zone">
+            <div class="end-tag">茶歇点</div>
+            <div class="end-tag">兑奖点</div>
+        </div>
+    </div>
+
+    <div class="modal-bg" id="stampModal">
+        <div class="modal-content">
+            <h3 style="margin-top: 0; color: #334155;">摊主身份确认</h3>
+            <p style="color: #64748b; font-size: 14px;">正在为【<strong id="modalBoothName" style="color:#ef4444;"></strong>】盖章</p>
+            <button class="confirm-btn" onclick="confirmStamp()">确认盖章</button>
+            <div style="margin-top: 15px; font-size: 12px; color: #94a3b8; text-decoration: underline; cursor: pointer;" onclick="closeModal()">取消操作</div>
+        </div>
+    </div>
+
+    <script>
+        let currentTarget = null;
+        let score = 0;
+
+        function askStamp(element, name) {
+            if(element.classList.contains('stamped')) return;
+            currentTarget = element;
+            document.getElementById('modalBoothName').innerText = name;
+            document.getElementById('stampModal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('stampModal').style.display = 'none';
+        }
+
+        function playCutAudio(id, durationMs) {
+            const audio = document.getElementById(id);
+            if(audio) {
+                audio.currentTime = 0;
+                audio.play().catch(()=>{});
+                setTimeout(() => { audio.pause(); }, durationMs);
+            }
+        }
+
+        function confirmStamp() {
+            if(currentTarget) {
+                currentTarget.classList.add('stamped');
+                playCutAudio('audioStamp', 1200); // 截取前1.2秒音效
+                
+                score++;
+                document.getElementById('stampScore').innerText = score;
+
+                if(score === 9) {
+                    setTimeout(() => {
+                        playCutAudio('audioSuccess', 4000); // 截取前4秒通关音效
+                        alert("🎉 太棒啦！九个印章已集齐，快去兑奖点领取礼物吧！");
+                    }, 800);
+                }
+            }
+            closeModal();
+        }
+    </script>
+</body>
+</html>

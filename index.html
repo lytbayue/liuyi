@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>六一动感游园地图</title>
+    <style>
+        :root {
+            --bg-dots: #f0f4f8;
+            --floor-bar: #dce4e8;
+            --text-main: #334155;
+            --color-blue: #c3d2f0;
+            --color-green: #d8eed6;
+            --color-red: #ffcecd;
+            --node-size: clamp(55px, 10vmin, 85px);
+            --model-size: clamp(50px, 12vmin, 90px); 
+        }
+
+        body, html {
+            font-family: 'ZCOOL KuaiLe', 'Comic Sans MS', 'PingFang SC', sans-serif;
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #ffffff;
+            background-image: radial-gradient(var(--bg-dots) 2px, transparent 2px);
+            background-size: 20px 20px;
+            color: var(--text-main);
+            user-select: none;
+            overflow: hidden; 
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.5vh 4vw;
+            box-sizing: border-box;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+            z-index: 100;
+        }
+
+        h1 { color: #ef4444; font-size: clamp(18px, 4vw, 24px); margin: 0; }
+
+        .progress-btn {
+            background: #fff;
+            border: 2px solid #fca5a5;
+            color: #ef4444;
+            padding: 4px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: clamp(12px, 3vw, 15px);
+        }
+
+        .map-stage { position: relative; flex: 1; width: 100%; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+
+        .floor-divider {
+            position: absolute; top: 50%; left: 0; right: 0; height: 1.2vh; 
+            background-color: var(--floor-bar); transform: translateY(-50%); z-index: 1;
+        }
+
+        .stairs-badge {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            background: #fff; border: 2px solid #60a5fa; color: #3b82f6;
+            font-weight: bold; font-size: clamp(10px, 2.5vw, 14px);
+            padding: 4px 10px; border-radius: 20px; z-index: 2; white-space: nowrap;
+        }
+        .stairs-up { left: 2%; }
+        .stairs-down { right: 2%; }
+
+        svg.path-lines { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+
+        .route-line { fill: none; stroke-width: 4; transition: all 0.5s ease; }
+
+        .route-line.active {
+            stroke: #60a5fa; marker-end: url(#arrow-active);
+            animation: lineGlow 1.5s alternate infinite ease-in-out; 
+        }
+
+        .route-line.dimmed { stroke: #e2e8f0; marker-end: url(#arrow-dimmed); animation: none; }
+
+        @keyframes lineGlow {
+            0% { filter: drop-shadow(0 0 2px rgba(96, 165, 250, 0.4)); opacity: 0.8; }
+            100% { filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.9)); opacity: 1; }
+        }
+
+        .booth-node {
+            position: absolute;
+            width: var(--node-size); height: var(--node-size);
+            background: #fff; border-radius: 50%;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            text-align: center; font-size: clamp(9px, 2.2vmin, 12px);
+            font-weight: bold; transform: translate(-50%, -50%);
+            cursor: pointer; z-index: 10;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+            transition: transform 0.1s;
+        }
+
+        .booth-node:active { transform: translate(-50%, -45%); }
+
+        .border-blue { border: 3px solid var(--color-blue); }
+        .border-green { border: 3px solid var(--color-green); }
+        .border-red { border: 3px solid var(--color-red); }
+
+        .model-img {
+            position: absolute; top: calc(var(--node-size) * -0.6); 
+            width: var(--model-size); height: var(--model-size);
+            object-fit: contain; pointer-events: none;
+            animation: bounceModel 2.5s ease-in-out infinite;
+            filter: drop-shadow(0 6px 8px rgba(0,0,0,0.15));
+        }
+
+        @keyframes bounceModel {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+
+        /* 【修复】置灰只作用于摊位基座和模型，印章保持原色 */
+        .booth-node.stamped {
+            filter: grayscale(0.8) opacity(0.9);
+            pointer-events: none;
+        }
+        .booth-node.stamped .model-img { animation: none; }
+
+        /* 【关键】印章 GIF 强制去滤镜，保持色彩 */
+        .stamp-overlay {
+            position: absolute; top: 50%; left: 50%;
+            width: 85%; height: 85%;
+            transform: translate(-50%, -50%);
+            opacity: 0;
+            background: url('stamp.gif') center/contain no-repeat;
+            pointer-events: none;
+            z-index: 20;
+            filter: none !important; /* 核心：取消所有滤镜 */
+        }
+        
+        .booth-node.stamped .stamp-overlay {
+            animation: stampBounce 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes stampBounce {
+            0% { transform: translate(-50%, -50%) scale(3); opacity: 0; }
+            50% { transform: translate(-50%, -50%) scale(0.9) rotate(-10deg); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1) rotate(-15deg); opacity: 1; }
+        }
+
+        .end-zone {
+            position: absolute; bottom: 5%; right: 4%;
+            display: flex; flex-direction: column; gap: 3vh; z-index: 10;
+        }
+
+        .end-node {
+            position: relative; transform: none;
+            width: var(--node-size); height: var(--node-size);
+            background: #fff; border-radius: 50%;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            font-size: clamp(9px, 2.2vmin, 12px); font-weight: bold;
+            color: #ef4444; border: 3px dashed #fca5a5;
+            box-shadow: 0 6px 15px rgba(254, 202, 202, 0.4);
+        }
+        
+        .modal-bg {
+            display: none; position: fixed; inset: 0;
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(5px);
+            z-index: 1000; justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #fff; border: 4px dashed #60a5fa;
+            border-radius: 25px; padding: 30px; text-align: center;
+            box-shadow: 0 10px 25px rgba(96, 165, 250, 0.3);
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.6); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .confirm-btn {
+            background: #ef4444; color: white; border: none;
+            padding: 10px 30px; border-radius: 20px; font-size: 16px;
+            font-weight: bold; margin-top: 15px; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <audio id="audioStamp" src="stamp.mp3" preload="auto"></audio>
+    <audio id="audioSuccess" src="success.mp3" preload="auto"></audio>
+
+    <header>
+        <h1>🎪 动感科技游园</h1>
+        <div class="progress-btn">集章: <span id="stampScore">0</span>/9</div>
+    </header>
+
+    <div class="map-stage">
+        <div class="floor-divider"></div>
+        <div class="stairs-badge stairs-up">⬆ 上二楼</div>
+        <div class="stairs-badge stairs-down">⬇ 下一楼</div>
+
+        <svg class="path-lines">
+            <defs>
+                <marker id="arrow-active" viewBox="0 0 10 10" refX="24" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 0 L 10 5 L 0 10 Z" fill="#60a5fa" />
+                </marker>
+                <marker id="arrow-dimmed" viewBox="0 0 10 10" refX="24" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 0 L 10 5 L 0 10 Z" fill="#e2e8f0" />
+                </marker>
+            </defs>
+            <line data-target="劳动小匠人" x1="20%" y1="75%" x2="10%" y2="50%" class="route-line active"/>
+            <line data-target="劳动小匠人" x1="10%" y1="50%" x2="20%" y2="20%" class="route-line active"/>
+            <line data-target="快乐节奏" x1="20%" y1="20%" x2="35%" y2="38%" class="route-line active"/>
+            <line data-target="我想要我得到" x1="35%" y1="38%" x2="45%" y2="15%" class="route-line active"/>
+            <line data-target="劳动智多星" x1="45%" y1="15%" x2="60%" y2="28%" class="route-line active"/>
+            <line data-target="科技柠乐秀" x1="60%" y1="28%" x2="75%" y2="15%" class="route-line active"/>
+            <line data-target="智能饼干" x1="75%" y1="15%" x2="85%" y2="35%" class="route-line active"/>
+            <line data-target="动感小达人" x1="85%" y1="35%" x2="85%" y2="50%" class="route-line active"/>
+            <line data-target="动感小达人" x1="85%" y1="50%" x2="72%" y2="72%" class="route-line active"/>
+            <line data-target="社区大富翁" x1="72%" y1="72%" x2="45%" y2="85%" class="route-line active"/>
+            <line data-target="心劳动护成长" x1="45%" y1="85%" x2="20%" y2="75%" class="route-line active"/>
+        </svg>
+
+        <div class="booth-node border-green" style="top: 75%; left: 20%;" onclick="askStamp(this, '心劳动护成长')">
+            <img src="booth_1.png" class="model-img" onerror="this.style.display='none'">
+            心劳动<br>护成长
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-red" style="top: 85%; left: 45%;" onclick="askStamp(this, '社区大富翁')">
+            <img src="booth_9.png" class="model-img" style="animation-delay: 0.2s;" onerror="this.style.display='none'">
+            社区大<br>富翁
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-blue" style="top: 72%; left: 72%;" onclick="askStamp(this, '动感小达人')">
+            <img src="booth_8.png" class="model-img" style="animation-delay: 0.4s;" onerror="this.style.display='none'">
+            动感小<br>达人
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-blue" style="top: 20%; left: 20%;" onclick="askStamp(this, '劳动小匠人')">
+            <img src="booth_2.png" class="model-img" style="animation-delay: 0.1s;" onerror="this.style.display='none'">
+            劳动小<br>匠人
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-red" style="top: 38%; left: 35%;" onclick="askStamp(this, '快乐节奏')">
+            <img src="booth_3.png" class="model-img" style="animation-delay: 0.3s;" onerror="this.style.display='none'">
+            快乐<br>节奏
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-green" style="top: 15%; left: 45%;" onclick="askStamp(this, '我想要我得到')">
+            <img src="booth_4.png" class="model-img" style="animation-delay: 0.5s;" onerror="this.style.display='none'">
+            我想要<br>我得到
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-blue" style="top: 28%; left: 60%;" onclick="askStamp(this, '劳动智多星')">
+            <img src="booth_5.png" class="model-img" style="animation-delay: 0.2s;" onerror="this.style.display='none'">
+            劳动<br>智多星
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-red" style="top: 15%; left: 75%;" onclick="askStamp(this, '科技柠乐秀')">
+            <img src="booth_6.png" class="model-img" style="animation-delay: 0.6s;" onerror="this.style.display='none'">
+            科技柠<br>乐秀
+            <div class="stamp-overlay"></div>
+        </div>
+        <div class="booth-node border-green" style="top: 35%; left: 85%;" onclick="askStamp(this, '智能饼干')">
+            <img src="booth_7.png" class="model-img" style="animation-delay: 0.1s;" onerror="this.style.display='none'">
+            智能<br>饼干
+            <div class="stamp-overlay"></div>
+        </div>
+
+        <div class="end-zone">
+            <div class="end-node">
+                <img src="booth_tea.png" class="model-img" style="animation-delay: 0.3s;" onerror="this.style.display='none'">
+                茶歇点
+            </div>
+            <div class="end-node">
+                <img src="booth_prize.png" class="model-img" style="animation-delay: 0.5s;" onerror="this.style.display='none'">
+                兑奖点
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-bg" id="stampModal">
+        <div class="modal-content">
+            <h3 style="margin-top: 0; color: #334155;">摊主身份确认</h3>
+            <p style="color: #64748b; font-size: 14px;">正在为【<strong id="modalBoothName" style="color:#ef4444;"></strong>】盖章</p>
+            <button class="confirm-btn" onclick="confirmStamp()">确认盖章</button>
+            <div style="margin-top: 15px; font-size: 12px; color: #94a3b8; text-decoration: underline; cursor: pointer;" onclick="closeModal()">取消操作</div>
+        </div>
+    </div>
+
+    <script>
+        let currentTarget = null;
+        let score = 0;
+
+        function askStamp(element, name) {
+            if(element.classList.contains('stamped')) return;
+            currentTarget = element;
+            document.getElementById('modalBoothName').innerText = name;
+            document.getElementById('stampModal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('stampModal').style.display = 'none';
+        }
+
+        function playCutAudio(id, durationMs) {
+            const audio = document.getElementById(id);
+            if(audio) {
+                audio.currentTime = 0;
+                audio.play().catch(()=>{});
+                setTimeout(() => { audio.pause(); }, durationMs);
+            }
+        }
+
+        function confirmStamp() {
+            if(currentTarget) {
+                currentTarget.classList.add('stamped');
+                playCutAudio('audioStamp', 1200); 
+                
+                const boothName = document.getElementById('modalBoothName').innerText;
+                const activePaths = document.querySelectorAll(`.route-line[data-target="${boothName}"]`);
+                activePaths.forEach(path => {
+                    path.classList.remove('active');
+                    path.classList.add('dimmed');
+                });
+
+                score++;
+                document.getElementById('stampScore').innerText = score;
+                if(score === 9) {
+                    setTimeout(() => {
+                        playCutAudio('audioSuccess', 4000);
+                        alert("🎉 太棒啦！集章完成，去领礼物吧！");
+                    }, 800);
+                }
+            }
+            closeModal();
+        }
+    </script>
+</body>
+</html>
